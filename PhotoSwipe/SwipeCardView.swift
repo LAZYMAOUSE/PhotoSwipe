@@ -16,6 +16,7 @@ struct SwipeCardView: View {
 
     @State private var offset: CGSize = .zero
     @State private var isFlying = false
+    @State private var showFullScreen = false
 
     private let threshold: CGFloat = 110
 
@@ -23,7 +24,7 @@ struct SwipeCardView: View {
     private var deleteProgress: Double { Double(min(max(-offset.width / threshold, 0), 1)) }
 
     var body: some View {
-        AssetImageView(asset: asset)
+        AssetImageView(asset: asset, contentMode: .fit)
             .overlay {
                 // 拖曳時整張卡片染上綠色 / 紅色
                 Color.green.opacity(keepProgress * 0.25)
@@ -47,6 +48,10 @@ struct SwipeCardView: View {
             .offset(offset)
             .rotationEffect(.degrees(Double(offset.width / 20)), anchor: .bottom)
             .gesture(dragGesture, including: isTop && !isFlying ? .all : .none)
+            .onTapGesture { if isTop && !isFlying { showFullScreen = true } }
+            .fullScreenCover(isPresented: $showFullScreen) {
+                FullScreenPhotoView(asset: asset)
+            }
             .onChange(of: trigger) { _, newValue in
                 if isTop, let newValue { flyOut(newValue) }
             }

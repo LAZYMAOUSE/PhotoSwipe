@@ -24,7 +24,7 @@ struct SwipeScreen: View {
 
                 controls
 
-                Text("← 左滑刪除　　右滑保留 →")
+                Text("← 左滑刪除　點照片放大　右滑保留 →")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
