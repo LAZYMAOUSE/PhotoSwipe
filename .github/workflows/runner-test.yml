@@ -1,0 +1,13 @@
+# 診斷用：確認 GitHub Actions 有沒有正常分配機器（Linux 通常幾秒內就會開始）
+name: Runner Test
+
+on:
+  push:
+    paths: ['.github/workflows/runner-test.yml']
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Linux runner OK" && uname -a
