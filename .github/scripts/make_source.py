@@ -14,6 +14,14 @@ ipa_path = os.environ["IPA_PATH"]
 
 owner = repo.split("/")[0]
 base = f"https://github.com/{repo}/releases/download/{tag}"
+date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+ipa_url = f"{base}/PhotoSwipe.ipa"
+size = os.path.getsize(ipa_path)
+notes = f"自動編譯 #{build}"
+
+# 同時提供新版（versions 陣列）與舊版（app 層級欄位）格式，
+# 讓新舊版本的 SideStore / AltStore 都能解析。
+# 刻意不放 appPermissions：舊版 SideStore 的格式不同，放了反而會解析失敗。
 
 source = {
     "name": "PhotoSwipe 滑滑整理",
@@ -34,24 +42,24 @@ source = {
             ),
             "iconURL": f"{base}/icon.png",
             "tintColor": "6C5CE7",
-            "category": "photo-video",
+            # 舊版格式
+            "version": version,
+            "versionDate": date,
+            "versionDescription": notes,
+            "downloadURL": ipa_url,
+            "size": size,
+            # 新版格式
             "versions": [
                 {
                     "version": version,
                     "buildVersion": build,
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "localizedDescription": f"自動編譯 #{build}",
-                    "downloadURL": f"{base}/PhotoSwipe.ipa",
-                    "size": os.path.getsize(ipa_path),
+                    "date": date,
+                    "localizedDescription": notes,
+                    "downloadURL": ipa_url,
+                    "size": size,
                     "minOSVersion": "17.0",
                 }
             ],
-            "appPermissions": {
-                "entitlements": [],
-                "privacy": {
-                    "NSPhotoLibraryUsageDescription": "需要讀取你的相簿，才能讓你滑動整理照片，並刪除你選擇的照片。"
-                },
-            },
         }
     ],
     "news": [],

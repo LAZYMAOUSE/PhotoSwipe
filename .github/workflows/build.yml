@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write      # 建立 Release 需要
 
+concurrency:           # 有新的編譯時，自動取消還在排隊 / 執行中的舊編譯
+  group: build-ipa
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-latest
