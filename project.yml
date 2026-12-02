@@ -19,7 +19,9 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "滑滑整理"
+        # 顯示名稱必須是英文：舊版 SideStore 會拿它去向 Apple 註冊 App ID，
+        # 中文會出現「invalid value was provided for the parameter appIdName」錯誤
+        INFOPLIST_KEY_CFBundleDisplayName: "PhotoSwipe"
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "需要讀取你的相簿，才能讓你滑動整理照片，並刪除你選擇的照片。"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
