@@ -13,6 +13,8 @@
 
 需求：iOS 17 以上、Xcode 15 以上。
 
+[![Build IPA](https://github.com/LAZYMAOUSE/PhotoSwipe/actions/workflows/build.yml/badge.svg)](https://github.com/LAZYMAOUSE/PhotoSwipe/actions/workflows/build.yml)
+
 ## 檔案
 
 ```
