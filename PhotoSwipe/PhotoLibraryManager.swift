@@ -6,18 +6,29 @@ enum SwipeDecision {
     case delete
 }
 
+/// 整理模式：照片或影片
+enum MediaMode: String, CaseIterable, Identifiable {
+    case photo
+    case video
+
+    var id: String { rawValue }
+    var title: String { self == .photo ? "照片" : "影片" }
+    var unit: String { self == .photo ? "張" : "部" }
+    var mediaType: PHAssetMediaType { self == .photo ? .image : .video }
+}
+
 struct HistoryEntry {
     let asset: PHAsset
     let decision: SwipeDecision
 }
 
-/// 負責相簿權限、讀取照片、記錄「保留 / 待刪除」與實際刪除。
+/// 負責相簿權限、讀取照片 / 影片、記錄「保留 / 待刪除」與實際刪除。
 @MainActor
 final class PhotoLibraryManager: ObservableObject {
     @Published private(set) var authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-    /// 還沒滑過的照片（第一張就是畫面最上面那張卡片）
+    /// 目前模式中還沒滑過的項目（第一個就是畫面最上面那張卡片）
     @Published private(set) var queue: [PHAsset] = []
-    /// 左滑後暫存、尚未真正刪除的照片
+    /// 左滑後暫存、尚未真正刪除的項目（照片和影片共用一個清單）
     @Published private(set) var trash: [PHAsset] = []
     /// 本次操作紀錄，用來「復原」
     @Published private(set) var history: [HistoryEntry] = []
@@ -29,6 +40,13 @@ final class PhotoLibraryManager: ObservableObject {
             loadAssets()
         }
     }
+    @Published var mode: MediaMode {
+        didSet {
+            guard mode != oldValue else { return }
+            UserDefaults.standard.set(mode.rawValue, forKey: Keys.mode)
+            loadAssets()
+        }
+    }
 
     private var keptIDs: Set<String>
     private var trashIDs: [String]
@@ -37,6 +55,7 @@ final class PhotoLibraryManager: ObservableObject {
         static let kept = "keptIDs"
         static let trash = "trashIDs"
         static let newestFirst = "newestFirst"
+        static let mode = "mediaMode"
     }
 
     init() {
@@ -44,6 +63,7 @@ final class PhotoLibraryManager: ObservableObject {
         keptIDs = Set(defaults.stringArray(forKey: Keys.kept) ?? [])
         trashIDs = defaults.stringArray(forKey: Keys.trash) ?? []
         newestFirst = defaults.object(forKey: Keys.newestFirst) as? Bool ?? true
+        mode = MediaMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .photo
         keptCount = keptIDs.count
         if hasAccess { loadAssets() }
     }
@@ -72,30 +92,30 @@ final class PhotoLibraryManager: ObservableObject {
     func loadAssets() {
         isLoading = true
 
+        // 待刪除清單：照片和影片都要，所以用 ID 直接抓
+        var trashed: [String: PHAsset] = [:]
+        if !trashIDs.isEmpty {
+            PHAsset.fetchAssets(withLocalIdentifiers: trashIDs, options: nil)
+                .enumerateObjects { asset, _, _ in trashed[asset.localIdentifier] = asset }
+        }
+        trash = trashIDs.compactMap { trashed[$0] }   // 已經不存在的會自動被清掉
+
+        // 目前模式的待整理清單
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: !newestFirst)]
-        let result = PHAsset.fetchAssets(with: .image, options: options)
+        let result = PHAsset.fetchAssets(with: mode.mediaType, options: options)
 
         let kept = keptIDs
         let trashSet = Set(trashIDs)
         var pending: [PHAsset] = []
-        var trashed: [String: PHAsset] = [:]
-        var stillKept = Set<String>()
-
         result.enumerateObjects { asset, _, _ in
             let id = asset.localIdentifier
-            if trashSet.contains(id) {
-                trashed[id] = asset
-            } else if kept.contains(id) {
-                stillKept.insert(id)
-            } else {
+            if !trashSet.contains(id) && !kept.contains(id) {
                 pending.append(asset)
             }
         }
 
         queue = pending
-        trash = trashIDs.compactMap { trashed[$0] }
-        keptIDs = stillKept            // 清掉已經不存在的照片紀錄
         history = []
         save()
         isLoading = false
@@ -125,16 +145,18 @@ final class PhotoLibraryManager: ObservableObject {
         save()
     }
 
-    /// 從待刪除清單救回一張照片，放回卡片最上面
+    /// 從待刪除清單救回一個項目；如果是目前模式的類型，放回卡片最上面
     func restore(_ asset: PHAsset) {
         let id = asset.localIdentifier
         trash.removeAll { $0.localIdentifier == id }
         history.removeAll { $0.asset.localIdentifier == id }
-        queue.insert(asset, at: 0)
+        if asset.mediaType == mode.mediaType {
+            queue.insert(asset, at: 0)
+        }
         save()
     }
 
-    /// 真正刪除。iOS 會跳出系統確認視窗，照片會移到「最近刪除」（30 天內可復原）。
+    /// 真正刪除。iOS 會跳出系統確認視窗，項目會移到「最近刪除」（30 天內可復原）。
     @discardableResult
     func emptyTrash() async throws -> Int {
         let ids = trash.map(\.localIdentifier)
@@ -152,7 +174,7 @@ final class PhotoLibraryManager: ObservableObject {
         return ids.count
     }
 
-    /// 清除「已保留」紀錄，讓所有照片重新出現（待刪除清單不受影響）
+    /// 清除「已保留」紀錄，讓所有項目重新出現（待刪除清單不受影響）
     func resetKept() {
         keptIDs = []
         save()
@@ -167,5 +189,31 @@ final class PhotoLibraryManager: ObservableObject {
         defaults.set(Array(keptIDs), forKey: Keys.kept)
         defaults.set(trashIDs, forKey: Keys.trash)
         keptCount = keptIDs.count
+    }
+}
+
+// MARK: - 影片資訊
+
+extension PHAsset {
+    var isVideo: Bool { mediaType == .video }
+
+    /// 影片長度，例如 1:05、1:02:03
+    var durationText: String {
+        let total = Int(duration.rounded())
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    /// 檔案大小（位元組）。iCloud 上還沒下載的項目也查得到。
+    var fileSize: Int64 {
+        PHAssetResource.assetResources(for: self)
+            .compactMap { ($0.value(forKey: "fileSize") as? NSNumber)?.int64Value }
+            .max() ?? 0
+    }
+}
+
+extension Int64 {
+    var byteText: String {
+        ByteCountFormatter.string(fromByteCount: self, countStyle: .file)
     }
 }

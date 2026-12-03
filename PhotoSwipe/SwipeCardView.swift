@@ -17,6 +17,7 @@ struct SwipeCardView: View {
     @State private var offset: CGSize = .zero
     @State private var isFlying = false
     @State private var showFullScreen = false
+    @State private var sizeText: String?
 
     private let threshold: CGFloat = 110
 
@@ -24,7 +25,7 @@ struct SwipeCardView: View {
     private var deleteProgress: Double { Double(min(max(-offset.width / threshold, 0), 1)) }
 
     var body: some View {
-        AssetImageView(asset: asset, contentMode: .fit)
+        media
             .overlay {
                 // 拖曳時整張卡片染上綠色 / 紅色
                 Color.green.opacity(keepProgress * 0.25)
@@ -50,7 +51,14 @@ struct SwipeCardView: View {
             .gesture(dragGesture, including: isTop && !isFlying ? .all : .none)
             .onTapGesture { if isTop && !isFlying { showFullScreen = true } }
             .fullScreenCover(isPresented: $showFullScreen) {
-                FullScreenPhotoView(asset: asset)
+                if asset.isVideo {
+                    FullScreenVideoView(asset: asset)
+                } else {
+                    FullScreenPhotoView(asset: asset)
+                }
+            }
+            .task(id: asset.localIdentifier) {
+                if asset.isVideo { sizeText = asset.fileSize.byteText }
             }
             .onChange(of: trigger) { _, newValue in
                 if isTop, let newValue { flyOut(newValue) }
@@ -58,18 +66,41 @@ struct SwipeCardView: View {
     }
 
     @ViewBuilder
-    private var dateLabel: some View {
-        if let date = asset.creationDate {
-            Text(date, format: .dateTime.year().month().day().hour().minute())
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-                )
+    private var media: some View {
+        if asset.isVideo {
+            InlineVideoView(asset: asset, isActive: isTop && !isFlying && !showFullScreen)
+        } else {
+            AssetImageView(asset: asset, contentMode: .fit)
         }
+    }
+
+    @ViewBuilder
+    private var dateLabel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if asset.isVideo {
+                HStack(spacing: 6) {
+                    Image(systemName: "play.fill")
+                    Text(asset.durationText)
+                    if let sizeText { Text("· \(sizeText)") }
+                    Spacer()
+                    Image(systemName: "speaker.slash.fill")
+                        .font(.caption)
+                        .opacity(0.8)
+                }
+                .font(.headline.monospacedDigit())
+            }
+            if let date = asset.creationDate {
+                Text(date, format: .dateTime.year().month().day().hour().minute())
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+        )
     }
 
     private var dragGesture: some Gesture {

@@ -11,7 +11,7 @@ struct SwipeScreen: View {
             VStack(spacing: 16) {
                 ZStack {
                     if library.isLoading {
-                        ProgressView("載入照片中…")
+                        ProgressView("載入\(library.mode.title)中…")
                     } else if library.queue.isEmpty {
                         DoneView(showTrash: $showTrash)
                     } else {
@@ -24,15 +24,29 @@ struct SwipeScreen: View {
 
                 controls
 
-                Text("← 左滑刪除　點照片放大　右滑保留 →")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 2) {
+                    Text("剩下 \(library.queue.count) \(library.mode.unit)\(library.mode.title)")
+                        .font(.footnote.weight(.semibold))
+                    Text("← 左滑刪除　點一下\(library.mode == .video ? "播放" : "放大")　右滑保留 →")
+                        .font(.footnote)
+                }
+                .foregroundStyle(.secondary)
             }
             .padding(.bottom, 8)
-            .navigationTitle("剩下 \(library.queue.count) 張")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { menu }
+                ToolbarItem(placement: .principal) {
+                    Picker("模式", selection: $library.mode) {
+                        ForEach(MediaMode.allCases) { mode in
+                            Label(mode.title, systemImage: mode == .photo ? "photo" : "video")
+                                .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 170)
+                    .disabled(trigger != nil)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showTrash = true } label: {
                         Label("\(library.trash.count)", systemImage: "trash")
@@ -88,7 +102,7 @@ struct SwipeScreen: View {
 
     private var menu: some View {
         Menu {
-            Section("已保留 \(library.keptCount) 張") {
+            Section("已保留 \(library.keptCount) 個項目") {
                 Picker("排序", selection: $library.newestFirst) {
                     Text("由新到舊").tag(true)
                     Text("由舊到新").tag(false)
@@ -115,10 +129,17 @@ struct DoneView: View {
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 64))
                 .foregroundStyle(.green)
-            Text("全部整理完畢！")
+            Text("\(library.mode.title)全部整理完畢！")
                 .font(.title2.bold())
-            Text("已保留 \(library.keptCount) 張，待刪除 \(library.trash.count) 張")
+            Text("待刪除 \(library.trash.count) 個項目")
                 .foregroundStyle(.secondary)
+            Button {
+                library.mode = library.mode == .photo ? .video : .photo
+            } label: {
+                Label("換整理\(library.mode == .photo ? "影片" : "照片")",
+                      systemImage: library.mode == .photo ? "video" : "photo")
+            }
+            .buttonStyle(.bordered)
             if !library.trash.isEmpty {
                 Button { showTrash = true } label: {
                     Label("檢視並刪除", systemImage: "trash")
