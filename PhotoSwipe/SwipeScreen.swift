@@ -64,9 +64,9 @@ struct SwipeScreen: View {
     private var cardStack: some View {
         let visible = Array(library.queue.prefix(3).enumerated()).reversed()
         return ZStack {
-            ForEach(Array(visible), id: \.element.localIdentifier) { item in
+            ForEach(Array(visible), id: \.element.id) { item in
                 let index = item.offset
-                let asset = item.element
+                let asset = item.element.asset
                 SwipeCardView(
                     asset: asset,
                     isTop: index == 0,
@@ -81,7 +81,11 @@ struct SwipeScreen: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8),
-                   value: library.queue.first?.localIdentifier)
+                   value: library.queue.first?.id)
+        .onChange(of: library.queue.first?.id) { _, _ in
+            // 保險：最上面的卡片換了，就解除按鈕的「處理中」狀態
+            trigger = nil
+        }
     }
 
     private var controls: some View {

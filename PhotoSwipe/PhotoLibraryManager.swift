@@ -17,6 +17,13 @@ enum MediaMode: String, CaseIterable, Identifiable {
     var mediaType: PHAssetMediaType { self == .photo ? .image : .video }
 }
 
+/// 待整理清單中的一個項目。每次放進清單（包含「復原」）都會拿到新的 id，
+/// 讓畫面一定建立全新的卡片，不會沿用飛出去那張卡片的舊狀態。
+struct QueueItem: Identifiable {
+    let id = UUID()
+    let asset: PHAsset
+}
+
 struct HistoryEntry {
     let asset: PHAsset
     let decision: SwipeDecision
@@ -27,7 +34,7 @@ struct HistoryEntry {
 final class PhotoLibraryManager: ObservableObject {
     @Published private(set) var authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     /// 目前模式中還沒滑過的項目（第一個就是畫面最上面那張卡片）
-    @Published private(set) var queue: [PHAsset] = []
+    @Published private(set) var queue: [QueueItem] = []
     /// 左滑後暫存、尚未真正刪除的項目（照片和影片共用一個清單）
     @Published private(set) var trash: [PHAsset] = []
     /// 本次操作紀錄，用來「復原」
@@ -115,7 +122,7 @@ final class PhotoLibraryManager: ObservableObject {
             }
         }
 
-        queue = pending
+        queue = pending.map { QueueItem(asset: $0) }
         history = []
         save()
         isLoading = false
@@ -124,7 +131,7 @@ final class PhotoLibraryManager: ObservableObject {
     // MARK: - 滑動決定
 
     func decide(_ asset: PHAsset, _ decision: SwipeDecision) {
-        guard let index = queue.firstIndex(where: { $0.localIdentifier == asset.localIdentifier }) else { return }
+        guard let index = queue.firstIndex(where: { $0.asset.localIdentifier == asset.localIdentifier }) else { return }
         queue.remove(at: index)
         switch decision {
         case .keep: keptIDs.insert(asset.localIdentifier)
@@ -141,7 +148,8 @@ final class PhotoLibraryManager: ObservableObject {
         case .keep: keptIDs.remove(id)
         case .delete: trash.removeAll { $0.localIdentifier == id }
         }
-        queue.insert(last.asset, at: 0)
+        queue.removeAll { $0.asset.localIdentifier == id }   // 保險：避免重複
+        queue.insert(QueueItem(asset: last.asset), at: 0)
         save()
     }
 
@@ -151,7 +159,8 @@ final class PhotoLibraryManager: ObservableObject {
         trash.removeAll { $0.localIdentifier == id }
         history.removeAll { $0.asset.localIdentifier == id }
         if asset.mediaType == mode.mediaType {
-            queue.insert(asset, at: 0)
+            queue.removeAll { $0.asset.localIdentifier == id }
+            queue.insert(QueueItem(asset: asset), at: 0)
         }
         save()
     }
